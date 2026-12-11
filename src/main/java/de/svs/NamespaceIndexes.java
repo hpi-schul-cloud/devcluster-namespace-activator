@@ -1,26 +1,15 @@
 package de.svs;
 
-import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.IndexOptions;
-import io.quarkus.runtime.StartupEvent;
+import io.quarkus.runtime.Startup;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.event.Observes;
-import org.bson.Document;
+
+import static com.mongodb.client.model.Indexes.ascending;
 
 @ApplicationScoped
 class NamespaceIndexes {
-    void ensureUniqueNameIndex(@Observes StartupEvent event) {
-        MongoCollection<Namespace> namespaces = Namespace.mongoCollection();
-        Document nameKey = new Document("name", 1);
-        for (Document index : namespaces.listIndexes()) {
-            Document collation = index.get("collation", Document.class);
-            if (nameKey.equals(index.get("key")) && Boolean.TRUE.equals(index.getBoolean("unique"))
-                    && !Boolean.TRUE.equals(index.getBoolean("sparse")) && !index.containsKey("partialFilterExpression")
-                    && (collation == null || "simple".equals(collation.getString("locale")))) {
-                return;
-            }
-        }
-
-        namespaces.createIndex(nameKey, new IndexOptions().unique(true));
+    @Startup
+    void ensureUniqueNameIndex() {
+        Namespace.mongoCollection().createIndex(ascending("name"), new IndexOptions().unique(true));
     }
 }

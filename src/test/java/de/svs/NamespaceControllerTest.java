@@ -41,6 +41,9 @@ class NamespaceControllerTest {
     @Inject
     NamespaceController namespaceController;
 
+    @Inject
+    NamespaceIndexes namespaceIndexes;
+
     @BeforeAll
     public static void setup() {
         NamespaceActivationWaiter mock = Mockito.mock(NamespaceActivationWaiter.class);
@@ -50,12 +53,14 @@ class NamespaceControllerTest {
     }
 
     @Test
-    void startupCreatesUniqueNameIndex() {
+    void startupCreatesTheUniqueNameIndexAndTheOperationCanBeRepeated() {
         assertThat(Namespace.mongoCollection().listIndexes())
                 .anySatisfy(index -> {
+                    assertThat(index.getString("name")).isEqualTo("name_1");
                     assertThat(index.get("key")).isEqualTo(new Document("name", 1));
                     assertThat(index.getBoolean("unique")).isTrue();
                 });
+        namespaceIndexes.ensureUniqueNameIndex();
     }
 
     @Test
