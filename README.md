@@ -13,6 +13,14 @@ You can run your application in dev mode that enables live coding using:
 
 > **_NOTE:_**  Quarkus now ships with a Dev UI, which is available in dev mode only at http://localhost:8080/q/dev/.
 
+## MongoDB index for namespace activation
+
+At startup the Activator ensures that `keda.namespaces` has the unique ascending `name_1` index.
+The MongoDB account needs permission to create indexes. Duplicate names must be
+resolved before deployment if they prevent MongoDB from creating the index.
+The Activator uses the index to protect concurrent requests and preserves the original
+activation expiry when a request is repeated.
+
 ## Packaging and running the application
 
 The application can be packaged using:

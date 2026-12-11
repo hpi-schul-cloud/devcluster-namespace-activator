@@ -3,10 +3,12 @@ package de.svs;
 import io.quarkus.test.common.WithTestResource;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.http.ContentType;
 import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.helpers.test.AssertSubscriber;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.sse.OutboundSseEvent;
+import org.bson.Document;
 import org.jboss.resteasy.reactive.RestMulti;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -14,9 +16,16 @@ import org.mockito.Mockito;
 
 import jakarta.ws.rs.NotFoundException;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
+import static io.restassured.RestAssured.given;
 import static java.time.temporal.ChronoUnit.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,12 +41,72 @@ class NamespaceControllerTest {
     @Inject
     NamespaceController namespaceController;
 
+    @Inject
+    NamespaceIndexes namespaceIndexes;
+
     @BeforeAll
     public static void setup() {
         NamespaceActivationWaiter mock = Mockito.mock(NamespaceActivationWaiter.class);
         String namespace = any(String.class);
         when(mock.waitForNamespaceToBecomeAvailable(namespace, anyInt())).thenReturn(Multi.createFrom().empty());
         QuarkusMock.installMockForType(mock, NamespaceActivationWaiter.class);
+    }
+
+    @Test
+    void startupCreatesTheUniqueNameIndexAndTheOperationCanBeRepeated() {
+        assertThat(Namespace.mongoCollection().listIndexes())
+                .anySatisfy(index -> {
+                    assertThat(index.getString("name")).isEqualTo("name_1");
+                    assertThat(index.get("key")).isEqualTo(new Document("name", 1));
+                    assertThat(index.getBoolean("unique")).isTrue();
+                });
+        namespaceIndexes.ensureUniqueNameIndex();
+    }
+
+    @Test
+    void createsActivationOnceAndReturnsTheSameExpiry() {
+        String namespace = UUID.randomUUID().toString();
+        String expiry = given().contentType(ContentType.JSON).body(Map.of("name", namespace))
+                .post("/namespace/createIfNotExists").then().statusCode(201)
+                .extract().path("activatedUntil");
+
+        assertThat(Instant.parse(expiry)).isCloseTo(Instant.now().plus(2, DAYS), within(2, SECONDS));
+
+        String repeatedExpiry = given().contentType(ContentType.JSON).body(Map.of("name", namespace))
+                .post("/namespace/createIfNotExists").then().statusCode(200)
+                .extract().path("activatedUntil");
+        assertThat(repeatedExpiry).isEqualTo(expiry);
+    }
+
+    @Test
+    void keepsExpiredRecordWithGeneratedId() {
+        String namespace = UUID.randomUUID().toString();
+        Namespace existing = Namespace.create(namespace, Instant.EPOCH);
+        existing.persist();
+
+        int active = given().contentType(ContentType.JSON).body(Map.of("name", namespace))
+                .post("/namespace/createIfNotExists").then().statusCode(200)
+                .extract().path("active");
+
+        assertThat(active).isZero();
+        assertThat(Namespace.findByName(namespace)).contains(existing);
+        assertThat(Namespace.findByName(namespace).orElseThrow().activatedUntil).isEqualTo(Instant.EPOCH);
+    }
+
+    @Test
+    void concurrentRequestsCreateOneRecord() throws Exception {
+        String namespace = UUID.randomUUID().toString();
+        CyclicBarrier start = new CyclicBarrier(2);
+        Callable<Integer> activate = () -> {
+            start.await(5, TimeUnit.SECONDS);
+            return given().contentType(ContentType.JSON).body(Map.of("name", namespace))
+                    .post("/namespace/createIfNotExists").statusCode();
+        };
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var requests = executor.invokeAll(List.of(activate, activate), 15, TimeUnit.SECONDS);
+            assertThat(List.of(requests.get(0).get(), requests.get(1).get()))
+                    .containsExactlyInAnyOrder(200, 201);
+        }
     }
 
     @Test

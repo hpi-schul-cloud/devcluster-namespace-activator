@@ -1,11 +1,14 @@
 package de.svs;
 
+import de.svs.status.NamespaceStatus;
 import io.quarkus.qute.CheckedTemplate;
 import io.quarkus.qute.TemplateInstance;
+import io.smallrye.common.annotation.Blocking;
 import io.smallrye.mutiny.Multi;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.sse.OutboundSseEvent;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
@@ -78,23 +81,36 @@ public class NamespaceController {
         return Templates.namespace(this.externalHostName, namespace, message, pollNamespace);
     }
 
+    @POST
+    @Path("/createIfNotExists")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Blocking
+    public Response createIfNotExists(NamespaceDto dto) {
+        if (dto == null) {
+            throw new BadRequestException("Namespace request is required");
+        }
+        NamespaceStatus.validateNamespace(dto.getName());
+        Namespace.Activation activation = Namespace.createIfAbsent(dto.getName(), getActivatedUntil());
+        return Response.status(activation.created() ? Response.Status.CREATED : Response.Status.OK)
+                .entity(activeResponse(dto.getName(), activation.activatedUntil()))
+                .build();
+    }
 
     @POST
     @Path("/createIfNotExistsAndWait")
     @RestStreamElementType(MediaType.TEXT_PLAIN)
     public RestMulti<OutboundSseEvent> createIfNotExistsAndWait(NamespaceDto dto) {
         String namespace = dto.getName();
-        if (Namespace.findByName(namespace).isPresent()) {
+        NamespaceStatus.validateNamespace(namespace);
+        Namespace.Activation activation = Namespace.createIfAbsent(namespace, getActivatedUntil());
+        if (!activation.created()) {
             logger.info("attempted to create namespace " + namespace + " but already present, won't wait");
             return RestMulti.<OutboundSseEvent>fromMultiData(Multi.createFrom().empty())
                     .status(304)
                     .build();
         } else {
             logger.info("creating namespace " + namespace + ", will wait");
-            Namespace ne = new Namespace();
-            ne.name = namespace;
-            ne.activatedUntil = getActivatedUntil();
-            ne.persist();
             return RestMulti.fromMultiData(namespaceActivationWaiter.waitForNamespaceToBecomeAvailable(namespace, dto.getMaxWaitTimeInSeconds()))
                     .status(201)
                     .build();
@@ -127,15 +143,10 @@ public class NamespaceController {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public NamespaceDto createNamespaceEntry(NamespaceDto dto) {
-        Instant activatedUntil = getActivatedUntil();
-
-        Namespace namespace = new Namespace();
-        namespace.name = dto.getName();
-        namespace.activatedUntil = activatedUntil;
-        namespace.persist();
-
-        dto.setActivatedUntil(activatedUntil);
-        logger.info("namespace " + dto.getName() + " is now activated until " + activatedUntil);
+        NamespaceStatus.validateNamespace(dto.getName());
+        Namespace.Activation activation = Namespace.createIfAbsent(dto.getName(), getActivatedUntil());
+        dto.setActivatedUntil(activation.activatedUntil());
+        logger.info("namespace " + dto.getName() + " is active until " + dto.getActivatedUntil());
         return dto;
     }
 
@@ -151,11 +162,13 @@ public class NamespaceController {
     @Produces(MediaType.APPLICATION_JSON)
     public NamespaceActiveResponse isNamespaceActive(@PathParam("namespace") String namespace) {
         return Namespace.findByName(namespace)
-                .map(ns -> {
-                    int active = ns.activatedUntil.isAfter(Instant.now()) ? 1 : 0;
-                    return new NamespaceActiveResponse(ns.name, ns.activatedUntil, active, 1 - active);
-                })
+                .map(record -> activeResponse(record.name, record.activatedUntil))
                 .orElseThrow(() -> new NotFoundException("Namespace " + namespace + " not found"));
+    }
+
+    private static NamespaceActiveResponse activeResponse(String name, Instant activatedUntil) {
+        int active = activatedUntil.isAfter(Instant.now()) ? 1 : 0;
+        return new NamespaceActiveResponse(name, activatedUntil, active, 1 - active);
     }
 
     /**
