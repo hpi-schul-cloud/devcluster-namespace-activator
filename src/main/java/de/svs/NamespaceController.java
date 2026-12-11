@@ -93,7 +93,7 @@ public class NamespaceController {
         NamespaceStatus.validateNamespace(dto.getName());
         Namespace.Activation activation = Namespace.createIfAbsent(dto.getName(), getActivatedUntil());
         return Response.status(activation.created() ? Response.Status.CREATED : Response.Status.OK)
-                .entity(activeResponse(activation.namespace()))
+                .entity(activeResponse(dto.getName(), activation.activatedUntil()))
                 .build();
     }
 
@@ -145,7 +145,7 @@ public class NamespaceController {
     public NamespaceDto createNamespaceEntry(NamespaceDto dto) {
         NamespaceStatus.validateNamespace(dto.getName());
         Namespace.Activation activation = Namespace.createIfAbsent(dto.getName(), getActivatedUntil());
-        dto.setActivatedUntil(activation.namespace().activatedUntil);
+        dto.setActivatedUntil(activation.activatedUntil());
         logger.info("namespace " + dto.getName() + " is active until " + dto.getActivatedUntil());
         return dto;
     }
@@ -162,13 +162,13 @@ public class NamespaceController {
     @Produces(MediaType.APPLICATION_JSON)
     public NamespaceActiveResponse isNamespaceActive(@PathParam("namespace") String namespace) {
         return Namespace.findByName(namespace)
-                .map(NamespaceController::activeResponse)
+                .map(record -> activeResponse(record.name, record.activatedUntil))
                 .orElseThrow(() -> new NotFoundException("Namespace " + namespace + " not found"));
     }
 
-    private static NamespaceActiveResponse activeResponse(Namespace namespace) {
-        int active = namespace.activatedUntil.isAfter(Instant.now()) ? 1 : 0;
-        return new NamespaceActiveResponse(namespace.name, namespace.activatedUntil, active, 1 - active);
+    private static NamespaceActiveResponse activeResponse(String name, Instant activatedUntil) {
+        int active = activatedUntil.isAfter(Instant.now()) ? 1 : 0;
+        return new NamespaceActiveResponse(name, activatedUntil, active, 1 - active);
     }
 
     /**

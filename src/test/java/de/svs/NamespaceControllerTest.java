@@ -1,5 +1,7 @@
 package de.svs;
 
+import com.mongodb.client.model.IndexOptions;
+import com.mongodb.client.model.Indexes;
 import io.quarkus.test.common.WithTestResource;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
@@ -42,6 +44,7 @@ class NamespaceControllerTest {
 
     @BeforeAll
     public static void setup() {
+        Namespace.mongoCollection().createIndex(Indexes.ascending("name"), new IndexOptions().unique(true));
         NamespaceActivationWaiter mock = Mockito.mock(NamespaceActivationWaiter.class);
         String namespace = any(String.class);
         when(mock.waitForNamespaceToBecomeAvailable(namespace, anyInt())).thenReturn(Multi.createFrom().empty());
