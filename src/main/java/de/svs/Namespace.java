@@ -15,7 +15,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 import static com.mongodb.client.model.Filters.eq;
-import static com.mongodb.client.model.Indexes.ascending;
 import static com.mongodb.client.model.Updates.setOnInsert;
 
 @MongoEntity(collection = "namespaces")
@@ -39,7 +38,7 @@ public class Namespace extends PanacheMongoEntityBase {
         Namespace existing = namespaces.findOneAndUpdate(
                 eq("name", name),
                 setOnInsert("activatedUntil", expiry),
-                new FindOneAndUpdateOptions().upsert(true).hint(ascending("name")));
+                new FindOneAndUpdateOptions().upsert(true));
         return existing == null ? new Activation(expiry, true) : new Activation(existing.activatedUntil, false);
     }
 

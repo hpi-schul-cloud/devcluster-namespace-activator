@@ -1,7 +1,5 @@
 package de.svs;
 
-import com.mongodb.client.model.IndexOptions;
-import com.mongodb.client.model.Indexes;
 import io.quarkus.test.common.WithTestResource;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
@@ -10,6 +8,7 @@ import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.helpers.test.AssertSubscriber;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.sse.OutboundSseEvent;
+import org.bson.Document;
 import org.jboss.resteasy.reactive.RestMulti;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -44,11 +43,19 @@ class NamespaceControllerTest {
 
     @BeforeAll
     public static void setup() {
-        Namespace.mongoCollection().createIndex(Indexes.ascending("name"), new IndexOptions().unique(true));
         NamespaceActivationWaiter mock = Mockito.mock(NamespaceActivationWaiter.class);
         String namespace = any(String.class);
         when(mock.waitForNamespaceToBecomeAvailable(namespace, anyInt())).thenReturn(Multi.createFrom().empty());
         QuarkusMock.installMockForType(mock, NamespaceActivationWaiter.class);
+    }
+
+    @Test
+    void startupCreatesUniqueNameIndex() {
+        assertThat(Namespace.mongoCollection().listIndexes())
+                .anySatisfy(index -> {
+                    assertThat(index.get("key")).isEqualTo(new Document("name", 1));
+                    assertThat(index.getBoolean("unique")).isTrue();
+                });
     }
 
     @Test

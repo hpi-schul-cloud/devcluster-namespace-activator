@@ -15,15 +15,11 @@ You can run your application in dev mode that enables live coding using:
 
 ## MongoDB index for namespace activation
 
-The `keda.namespaces` collection requires a unique ascending index on `name`.
-Before deploying the Activator, check the collection for duplicate or malformed names and provision the index.
-
-```javascript
-db.getSiblingDB("keda").namespaces.createIndex({ name: 1 }, { unique: true })
-```
-
-Activation uses the index to prevent concurrent requests from creating duplicate records.
-Repeating a request preserves the existing activation expiry.
+At startup the Activator ensures that `keda.namespaces` has a unique ascending index on `name`.
+The MongoDB account needs permission to list and create indexes. Duplicate names must be
+resolved before deployment if they prevent MongoDB from creating the index.
+The Activator uses the index to protect concurrent requests and preserves the original
+activation expiry when a request is repeated.
 
 ## Packaging and running the application
 
