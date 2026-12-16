@@ -9,6 +9,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,6 +40,17 @@ class NamespaceStatusTest {
     void connectionFailureRemainsPending() {
         when(client.sendAsync(any(), any())).thenReturn(CompletableFuture.failedFuture(new IOException()));
         assertThat(status.readiness("svsdev-701").toCompletableFuture().join().ready()).isFalse();
+    }
+
+    @Test
+    void stalledRequestTimesOutAndIsCancelled() throws Exception {
+        var stalledRequest = new CompletableFuture<HttpResponse<Object>>();
+        when(client.sendAsync(any(), any())).thenReturn(stalledRequest);
+
+        var readiness = status.readiness("svsdev-701").toCompletableFuture().get(7, TimeUnit.SECONDS);
+
+        assertThat(readiness.ready()).isFalse();
+        assertThat(stalledRequest).isCancelled();
     }
 
     @Test
