@@ -130,7 +130,7 @@ public class NamespaceStatus {
                 return new StatusDto("/version returned 404 ...", baseUri, true, false);
             }
 
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             logger.error(e);
             return new StatusDto("invalid json? " + versionAggregatorJson, baseUri, false, true);
         } catch (InterruptedException e) {

@@ -31,7 +31,10 @@ public class RandomGiphyGif {
             String apiKey = giphyApiKey.get();
 
             URI uri = URI.create("https://api.giphy.com/v1/gifs/random?api_key=" + apiKey + "&tag=cat");
-            String gihpyUrl = new ObjectMapper().readTree(uri.toURL()).get("data").get("images").get("original").get("url").textValue();
+            String gihpyUrl;
+            try (InputStream jsonStream = uri.toURL().openStream()) {
+                gihpyUrl = new ObjectMapper().readTree(jsonStream).get("data").get("images").get("original").get("url").textValue();
+            }
 
             HttpClient httpClient = HttpClient.newHttpClient();
             HttpRequest request = HttpRequest.newBuilder(new URI(gihpyUrl)).GET().build();
