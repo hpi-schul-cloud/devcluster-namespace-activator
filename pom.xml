@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>de.svs</groupId>
   <artifactId>devcluster-namespace-activator</artifactId>
-  <version>3.0</version>
+  <version>3.1-SNAPSHOT</version>
   <properties>
     <compiler-plugin.version>3.16.0</compiler-plugin.version>
     <maven.compiler.release>25</maven.compiler.release>
