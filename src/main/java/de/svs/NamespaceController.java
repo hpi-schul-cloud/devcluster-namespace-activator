@@ -13,11 +13,13 @@ import jakarta.ws.rs.sse.OutboundSseEvent;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestMulti;
+import org.jboss.resteasy.reactive.RestResponse;
 import org.jboss.resteasy.reactive.RestStreamElementType;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
+import java.util.concurrent.CompletionStage;
 
 @Path("/namespace")
 public class NamespaceController {
@@ -32,6 +34,9 @@ public class NamespaceController {
 
     @Inject
     NamespaceActivationWaiter namespaceActivationWaiter;
+
+    @Inject
+    NamespaceStatus namespaceStatus;
 
     @CheckedTemplate
     public static class Templates {
@@ -155,6 +160,14 @@ public class NamespaceController {
     @RestStreamElementType(MediaType.TEXT_PLAIN)
     public Multi<OutboundSseEvent> status(@QueryParam("namespace") String namespace) {
         return namespaceActivationWaiter.waitForNamespaceToBecomeAvailable(namespace, 60);
+    }
+
+    @GET
+    @Path("/{namespace}/readiness")
+    @Produces(MediaType.TEXT_PLAIN)
+    public CompletionStage<RestResponse<String>> readiness(@PathParam("namespace") String namespace) {
+        return namespaceStatus.readiness(namespace).thenApply(result -> RestResponse.status(
+                result.ready() ? Response.Status.OK : Response.Status.SERVICE_UNAVAILABLE, result.message()));
     }
 
     @Path("/{namespace}/active")

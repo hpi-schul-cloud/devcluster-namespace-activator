@@ -1,5 +1,6 @@
 package de.svs;
 
+import de.svs.status.NamespaceStatus;
 import io.quarkus.test.common.WithTestResource;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -50,6 +52,24 @@ class NamespaceControllerTest {
         String namespace = any(String.class);
         when(mock.waitForNamespaceToBecomeAvailable(namespace, anyInt())).thenReturn(Multi.createFrom().empty());
         QuarkusMock.installMockForType(mock, NamespaceActivationWaiter.class);
+    }
+
+    @Test
+    void readinessRejectsInvalidNamespaceNames() {
+        given().get("/namespace/invalid.example/readiness").then().statusCode(400);
+    }
+
+    @Test
+    void readinessReturns503UntilTheNamespaceIsReady() {
+        String namespace = "svsdev-701";
+        NamespaceStatus status = Mockito.mock(NamespaceStatus.class);
+        when(status.readiness(namespace)).thenReturn(
+                CompletableFuture.completedFuture(new NamespaceStatus.Readiness(false, "Starting")),
+                CompletableFuture.completedFuture(new NamespaceStatus.Readiness(true, "Ready")));
+        QuarkusMock.installMockForType(status, NamespaceStatus.class);
+
+        given().get("/namespace/{namespace}/readiness", namespace).then().statusCode(503);
+        given().get("/namespace/{namespace}/readiness", namespace).then().statusCode(200);
     }
 
     @Test

@@ -21,8 +21,8 @@ public class NamespaceActivationWaiter {
     @Inject
     Sse sse;
 
-    @ConfigProperty(name = "baseDomain")
-    String baseDomain;
+    @Inject
+    NamespaceStatus namespaceStatus;
 
     @ConfigProperty(name = "waiter.delayInSeconds", defaultValue = "2")
     int delayInSeconds;
@@ -35,7 +35,7 @@ public class NamespaceActivationWaiter {
 
         return Multi.createBy()
                 .repeating()
-                .supplier(Unchecked.supplier(() -> new NamespaceStatus(objectMapper, baseDomain).get(namespace)))
+                .supplier(Unchecked.supplier(() -> namespaceStatus.get(namespace)))
                 .withDelay(Duration.ofSeconds(delayInSeconds))
                 .until(outboundSseEvent -> finalMessageReceived.getAndSet(outboundSseEvent.finalMessage()))
                 .map(Unchecked.function(statusDto -> sse.newEventBuilder()
