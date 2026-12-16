@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static java.time.temporal.ChronoUnit.DAYS;
+import static java.time.temporal.ChronoUnit.MILLIS;
 import static java.time.temporal.ChronoUnit.MINUTES;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -53,20 +54,20 @@ class NamespaceTest {
 
     @Test
     public void testUpdateActivatedUntilIfLater() {
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(MILLIS);
         Instant laterInstant = now.plus(1, DAYS);
         Namespace ns = persistNamespace("gurke", now);
-        ns.updateActivatedUntilIfLater(laterInstant);
-        assertThat(ns.activatedUntil).isEqualTo(laterInstant);
+        assertThat(Namespace.extendActivation(ns.name, laterInstant).orElseThrow().activatedUntil)
+                .isEqualTo(laterInstant);
     }
 
     @Test
     public void testUpdateActivatedUntilWhenCurrentIsLater() {
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(MILLIS);
         Instant earlierInstant = now.minus(1, DAYS);
         Namespace ns = persistNamespace("gummi", now);
-        ns.updateActivatedUntilIfLater(earlierInstant);
-        assertThat(ns.activatedUntil).isEqualTo(now);
+        assertThat(Namespace.extendActivation(ns.name, earlierInstant).orElseThrow().activatedUntil)
+                .isEqualTo(now);
     }
 
     private static Namespace persistNamespace(String name, Instant activatedUntil) {

@@ -169,6 +169,28 @@ class NamespaceControllerTest {
     }
 
     @Test
+    void extendReturnsTheUpdatedExpiryForAnExistingNamespace() {
+        String namespace = UUID.randomUUID().toString();
+        Namespace.create(namespace, Instant.EPOCH).persist();
+
+        String expiry = given().contentType(ContentType.JSON).body(Map.of("name", namespace))
+                .post("/namespace/extend").then().statusCode(200).extract().path("activatedUntil");
+
+        Instant activatedUntil = Instant.parse(expiry);
+        assertThat(activatedUntil).isCloseTo(Instant.now().plus(2, DAYS), within(2, SECONDS));
+        assertThat(Namespace.findByName(namespace).orElseThrow().activatedUntil).isEqualTo(activatedUntil);
+    }
+
+    @Test
+    void extendReturns404ForAMissingNamespace() {
+        String namespace = UUID.randomUUID().toString();
+
+        given().contentType(ContentType.JSON).body(Map.of("name", namespace))
+                .post("/namespace/extend").then().statusCode(404);
+        assertThat(Namespace.findByName(namespace)).isEmpty();
+    }
+
+    @Test
     void extendAndWaitNamespaceNotFound() {
         String namespaceName = UUID.randomUUID().toString();
 

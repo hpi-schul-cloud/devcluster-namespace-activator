@@ -2,6 +2,7 @@ package de.svs;
 
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.FindOneAndUpdateOptions;
+import com.mongodb.client.model.ReturnDocument;
 import io.quarkus.mongodb.panache.PanacheMongoEntityBase;
 import io.quarkus.mongodb.panache.common.MongoEntity;
 import org.bson.codecs.pojo.annotations.BsonId;
@@ -15,6 +16,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import static com.mongodb.client.model.Filters.eq;
+import static com.mongodb.client.model.Updates.max;
 import static com.mongodb.client.model.Updates.setOnInsert;
 
 @MongoEntity(collection = "namespaces")
@@ -44,8 +46,12 @@ public class Namespace extends PanacheMongoEntityBase {
 
     public record Activation(Instant activatedUntil, boolean created) {}
 
-    public void updateActivatedUntilIfLater(Instant activatedUntil) {
-        this.activatedUntil = activatedUntil.isAfter(this.activatedUntil) ? activatedUntil : this.activatedUntil;
+    public static Optional<Namespace> extendActivation(String name, Instant activatedUntil) {
+        MongoCollection<Namespace> namespaces = mongoCollection();
+        return Optional.ofNullable(namespaces.findOneAndUpdate(
+                eq("name", name),
+                max("activatedUntil", activatedUntil),
+                new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER)));
     }
 
     public static Optional<Namespace> findByName(String name) {

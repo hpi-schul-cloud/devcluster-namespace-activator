@@ -69,13 +69,10 @@ public class NamespaceController {
             case ACTIVATE -> getActivatedUntil();
         };
 
-        Optional<Namespace> nsOp = Namespace.findByName(namespace);
+        Optional<Namespace> nsOp = Namespace.extendActivation(namespace, activatedUntil);
         final boolean pollNamespace;
         final String message;
         if (nsOp.isPresent()) {
-            Namespace namespaceEntity = nsOp.get();
-            namespaceEntity.updateActivatedUntilIfLater(activatedUntil);
-            namespaceEntity.update();
             message = "namespace " + namespace + " is now activated until " + activatedUntil;
             pollNamespace = true;
         } else {
@@ -92,14 +89,31 @@ public class NamespaceController {
     @Produces(MediaType.APPLICATION_JSON)
     @Blocking
     public Response createIfNotExists(NamespaceDto dto) {
+        String namespace = validatedNamespace(dto);
+        Namespace.Activation activation = Namespace.createIfAbsent(namespace, getActivatedUntil());
+        return Response.status(activation.created() ? Response.Status.CREATED : Response.Status.OK)
+                .entity(activeResponse(namespace, activation.activatedUntil()))
+                .build();
+    }
+
+    @POST
+    @Path("/extend")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    @Blocking
+    public NamespaceActiveResponse extend(NamespaceDto dto) {
+        String namespace = validatedNamespace(dto);
+        return Namespace.extendActivation(namespace, getActivatedUntil())
+                .map(record -> activeResponse(record.name, record.activatedUntil))
+                .orElseThrow(() -> new NotFoundException("Namespace " + namespace + " not found"));
+    }
+
+    private static String validatedNamespace(NamespaceDto dto) {
         if (dto == null) {
             throw new BadRequestException("Namespace request is required");
         }
         NamespaceStatus.validateNamespace(dto.getName());
-        Namespace.Activation activation = Namespace.createIfAbsent(dto.getName(), getActivatedUntil());
-        return Response.status(activation.created() ? Response.Status.CREATED : Response.Status.OK)
-                .entity(activeResponse(dto.getName(), activation.activatedUntil()))
-                .build();
+        return dto.getName();
     }
 
     @POST
@@ -127,12 +141,8 @@ public class NamespaceController {
     @RestStreamElementType(MediaType.TEXT_PLAIN)
     public RestMulti<OutboundSseEvent> extendAndWait(NamespaceDto dto) {
         String namespace = dto.getName();
-        Optional<Namespace> namespaceEntity = Namespace.findByName(namespace);
-        if (namespaceEntity.isPresent()) {
+        if (Namespace.extendActivation(namespace, getActivatedUntil()).isPresent()) {
             logger.info("extending activation time of " + namespace);
-            Namespace ns = namespaceEntity.get();
-            ns.updateActivatedUntilIfLater(getActivatedUntil());
-            ns.update();
             return RestMulti.fromMultiData(namespaceActivationWaiter.waitForNamespaceToBecomeAvailable(namespace, dto.getMaxWaitTimeInSeconds()))
                     .status(200)
                     .build();
