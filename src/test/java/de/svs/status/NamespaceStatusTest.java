@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,7 +17,7 @@ import static org.mockito.Mockito.*;
 
 class NamespaceStatusTest {
     private final HttpClient client = mock();
-    private final NamespaceStatus status = new NamespaceStatus(new ObjectMapper(), ".example.test", client);
+    private final NamespaceStatus status = new NamespaceStatus(new ObjectMapper(), ".example.test", () -> client);
 
     @Test
     void reportsReadyOnlyWhenVersionConfirmsAllServicesAreAvailable() {
@@ -40,11 +41,28 @@ class NamespaceStatusTest {
         assertThat(status.readiness("svsdev-701").toCompletableFuture().join().ready()).isFalse();
     }
 
+    @Test
+    void opensAFreshConnectionAfterAMisdirectedRequest() {
+        HttpClient freshClient = mock();
+        var clients = List.of(client, freshClient).iterator();
+        NamespaceStatus readinessStatus = new NamespaceStatus(new ObjectMapper(), ".example.test", clients::next);
+        respond(client, 421, "");
+        respond(freshClient, 200, "{\"services-unavailable\":false}");
+
+        assertThat(readinessStatus.readiness("svsdev-701").toCompletableFuture().join().ready()).isFalse();
+        verify(client).shutdown();
+        assertThat(readinessStatus.readiness("svsdev-701").toCompletableFuture().join().ready()).isTrue();
+    }
+
     private NamespaceStatus.Readiness readiness(int httpStatus, String body) {
+        respond(client, httpStatus, body);
+        return status.readiness("svsdev-701").toCompletableFuture().join();
+    }
+
+    private static void respond(HttpClient client, int httpStatus, String body) {
         HttpResponse<Object> response = mock();
         when(response.statusCode()).thenReturn(httpStatus);
         when(response.body()).thenReturn(body);
         when(client.sendAsync(any(), any())).thenReturn(CompletableFuture.completedFuture(response));
-        return status.readiness("svsdev-701").toCompletableFuture().join();
     }
 }

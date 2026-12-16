@@ -20,6 +20,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 @ApplicationScoped
@@ -29,17 +30,19 @@ public class NamespaceStatus {
     private static final Pattern NAMESPACE_LABEL = Pattern.compile("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?");
     private final ObjectMapper objectMapper;
     private final String baseDomain;
-    private final HttpClient readinessClient;
+    private final Supplier<HttpClient> readinessClients;
+    private volatile HttpClient readinessClient;
 
     @Inject
     public NamespaceStatus(ObjectMapper objectMapper, @ConfigProperty(name = "baseDomain") String baseDomain) {
-        this(objectMapper, baseDomain, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
+        this(objectMapper, baseDomain, () -> HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
     }
 
-    NamespaceStatus(ObjectMapper objectMapper, String baseDomain, HttpClient readinessClient) {
+    NamespaceStatus(ObjectMapper objectMapper, String baseDomain, Supplier<HttpClient> readinessClients) {
         this.objectMapper = objectMapper;
         this.baseDomain = baseDomain;
-        this.readinessClient = readinessClient;
+        this.readinessClients = readinessClients;
+        this.readinessClient = readinessClients.get();
     }
 
     public static void validateNamespace(String namespace) {
@@ -51,7 +54,8 @@ public class NamespaceStatus {
     public CompletionStage<Readiness> readiness(String namespace) {
         validateNamespace(namespace);
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUri(namespace) + "/version")).build();
-        var probe = readinessClient.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        HttpClient client = readinessClient;
+        var probe = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         return probe.copy().orTimeout(5, TimeUnit.SECONDS)
                 .handle((response, failure) -> {
                     if (failure != null) {
@@ -59,8 +63,19 @@ public class NamespaceStatus {
                         logger.debugf(failure, "Readiness check failed for %s", namespace);
                         return new Readiness(false, "/version request failed or timed out");
                     }
+                    if (response.statusCode() == 421) {
+                        replaceReadinessClient(client);
+                    }
                     return interpretReadiness(response);
                 });
+    }
+
+    private synchronized void replaceReadinessClient(HttpClient client) {
+        if (readinessClient == client) {
+            // A 421 rejects this connection context. The next poll needs a fresh connection.
+            readinessClient = readinessClients.get();
+            client.shutdown();
+        }
     }
 
     @PreDestroy
