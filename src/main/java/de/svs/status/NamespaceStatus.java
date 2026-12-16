@@ -1,9 +1,9 @@
 package de.svs.status;
 
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -96,7 +96,7 @@ public class NamespaceStatus {
             return unavailable.booleanValue()
                     ? new Readiness(false, "/version reports unavailable services")
                     : new Readiness(true, "Namespace is ready");
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return new Readiness(false, "/version returned invalid JSON");
         }
     }
@@ -130,7 +130,7 @@ public class NamespaceStatus {
                 return new StatusDto("/version returned 404 ...", baseUri, true, false);
             }
 
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             logger.error(e);
             return new StatusDto("invalid json? " + versionAggregatorJson, baseUri, false, true);
         } catch (InterruptedException e) {

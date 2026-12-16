@@ -13,7 +13,6 @@ import jakarta.ws.rs.sse.OutboundSseEvent;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.RestMulti;
-import org.jboss.resteasy.reactive.RestResponse;
 import org.jboss.resteasy.reactive.RestStreamElementType;
 
 import java.time.Instant;
@@ -175,9 +174,11 @@ public class NamespaceController {
     @GET
     @Path("/{namespace}/readiness")
     @Produces(MediaType.TEXT_PLAIN)
-    public CompletionStage<RestResponse<String>> readiness(@PathParam("namespace") String namespace) {
-        return namespaceStatus.readiness(namespace).thenApply(result -> RestResponse.status(
-                result.ready() ? Response.Status.OK : Response.Status.SERVICE_UNAVAILABLE, result.message()));
+    public CompletionStage<Response> readiness(@PathParam("namespace") String namespace) {
+        return namespaceStatus.readiness(namespace).thenApply(result -> Response.status(
+                result.ready() ? Response.Status.OK : Response.Status.SERVICE_UNAVAILABLE)
+                .entity(result.message())
+                .build());
     }
 
     @Path("/{namespace}/active")
