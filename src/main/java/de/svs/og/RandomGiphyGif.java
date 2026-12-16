@@ -1,12 +1,12 @@
 package de.svs.og;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.StreamingOutput;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.jboss.resteasy.reactive.RestResponse;
+import jakarta.ws.rs.core.Response;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,7 +26,7 @@ public class RandomGiphyGif {
     @Path("/image.gif")
     @GET
     @Produces("image/gif")
-    public RestResponse<StreamingOutput> getRandomGif() throws InterruptedException, IOException, URISyntaxException {
+    public Response getRandomGif() throws InterruptedException, IOException, URISyntaxException {
         if (giphyApiKey.isPresent()) {
             String apiKey = giphyApiKey.get();
 
@@ -39,9 +39,9 @@ public class RandomGiphyGif {
 
             // stream gets closed after it has been fully copied
             InputStream inputStream = response.body();
-            return RestResponse.ok(inputStream::transferTo, "image/gif");
+            return Response.ok((StreamingOutput) inputStream::transferTo, "image/gif").build();
         } else {
-            return RestResponse.notFound();
+            return Response.status(Response.Status.NOT_FOUND).build();
         }
     }
 
